@@ -24,7 +24,7 @@ Supported fingerprint sensors:
 | Driver | USB ID | Sensor | Notes |
 |---|---|---|---|
 | `goodix533c` | `27C6:533C` | Goodix `GF5288` / `GM168SEC` | Match-on-Host (Milan), TLS 1.2-PSK (Windows Hello dual-boot) |
-| `goodixmoc` | `27C6:63CC` | Goodix MOC | Match-on-Chip; keeps non-NativeTouchID sensor templates intact |
+| `goodixmoc` | `27C6:63CC` | Goodix MOC (Dell Precision 5470) | Match-on-Chip; only NativeTouchID templates are removed; hardware validation pending |
 
 #### Boot Arguments
 - `-ntidoff` to disable NativeTouchID
