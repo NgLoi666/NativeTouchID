@@ -3,7 +3,7 @@
 A [Lilu](https://github.com/acidanthera/Lilu) plugin providing native macOS Touch ID support for third-party fingerprint sensors on macOS.
 
 > [!WARNING]
-> Unlike Apple's Touch ID, NativeTouchID runs fingerprint matching and stores templates and the sensor PSK on the host under `root` (`0700`/`0600`) without a hardware Secure Enclave, so it cannot protect against a compromised `root` account or unencrypted offline disk access. Enabling **FileVault** is strongly recommended, and any leftover `.dpapi` or `.psk` files on Windows or external media should be deleted after setup.
+> Unlike Apple's Touch ID, NativeTouchID has no hardware Secure Enclave. Host-match sensors store templates and any sensor PSK on the host under `root` (`0700`/`0600`); match-on-chip sensors retain fingerprint templates on the sensor, whose firmware controls their protection. Neither mode protects against a compromised `root` account or unencrypted offline disk access to host-side state. Enabling **FileVault** is strongly recommended, and any leftover `.dpapi` or `.psk` files on Windows or external media should be deleted after setup.
 >
 > This project is provided as-is for convenience and interoperability. Use it at your own risk, and do not rely on it for high-security environments.
 
@@ -24,6 +24,7 @@ Supported fingerprint sensors:
 | Driver | USB ID | Sensor | Notes |
 |---|---|---|---|
 | `goodix533c` | `27C6:533C` | Goodix `GF5288` / `GM168SEC` | Match-on-Host (Milan), TLS 1.2-PSK (Windows Hello dual-boot) |
+| `goodixmoc` | `27C6:63CC` | Goodix MOC | Match-on-Chip; keeps non-NativeTouchID sensor templates intact |
 
 #### Boot Arguments
 - `-ntidoff` to disable NativeTouchID
@@ -54,7 +55,7 @@ To uninstall, run `./install_daemon.sh uninstall` (add `--purge` to also delete 
 
 #### Windows Hello Dual-Boot
 
-If your sensor is already configured with Windows Hello, NativeTouchID reuses its existing TLS 1.2 PSK read-only without breaking Windows Hello:
+For `goodix533c` sensors already configured with Windows Hello, NativeTouchID reuses the existing TLS 1.2 PSK read-only without breaking Windows Hello:
 
 1. Run `./install_daemon.sh` on macOS. When a Windows-provisioned PSK is detected, it exports `<sensor>.dpapi` into the same folder.
 2. Copy `<sensor>.dpapi` and `decrypt_psk.bat` to the Windows installation and run `decrypt_psk.bat` as Administrator to generate `<sensor>.psk`.

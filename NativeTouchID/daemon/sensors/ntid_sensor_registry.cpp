@@ -10,6 +10,7 @@
 #include <stdio.h>
 
 #include "goodix533c/ntid_sensor_goodix533c.hpp"
+#include "goodixmoc/ntid_sensor_goodixmoc.hpp"
 
 NTIDSensorRegistry &NTIDSensorRegistry::shared() {
     static NTIDSensorRegistry instance;
@@ -20,6 +21,7 @@ NTIDSensorRegistry::NTIDSensorRegistry() { registerBuiltInDrivers(); }
 
 void NTIDSensorRegistry::registerBuiltInDrivers() {
     registerDriver(NTIDGoodix533cSensor::staticDescriptor(), []() { return std::make_unique<NTIDGoodix533cSensor>(); });
+    registerDriver(NTIDGoodixMocSensor::staticDescriptor(), []() { return std::make_unique<NTIDGoodixMocSensor>(); });
 }
 
 void NTIDSensorRegistry::registerDriver(const NTIDSensorDescriptor &desc, Factory factory) {

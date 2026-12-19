@@ -60,7 +60,7 @@ public:
     bool updateIdentityBlob(uint32_t uid, const uint8_t uuid[16], const std::vector<uint8_t> &templateBlob);
     bool removeIdentity(uint32_t uid, const uint8_t uuid[16], std::vector<uint8_t> *removedBlobOut = nullptr);
     std::vector<NTIDRemovedIdentity> removeUser(uint32_t uid);
-    void clearAll();
+    void clearAll(std::vector<NTIDRemovedIdentity> *removedOut = nullptr);
 
     std::string formatIdentityList() const;
 

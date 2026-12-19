@@ -1324,9 +1324,13 @@ std::string NTIDBridgeResponder::handleControlCommand(const std::string &cmdLine
     if (cmd == "list")
         return store_->formatIdentityList();
     if (cmd == "clear") {
-        store_->clearAll();
-        if (sensor_)
+        std::vector<NTIDRemovedIdentity> removed;
+        store_->clearAll(&removed);
+        if (sensor_) {
+            for (const NTIDRemovedIdentity &item : removed)
+                sensor_->onIdentityRemoved(0, item.uuid, item.templateBlob);
             sensor_->onAllIdentitiesCleared();
+        }
         sendServiceStatus(BM_STATUS_REINIT_SENSOR, 1U, 0, nullptr, 0);
         return "ok: cleared all stored identities and templates\n";
     }

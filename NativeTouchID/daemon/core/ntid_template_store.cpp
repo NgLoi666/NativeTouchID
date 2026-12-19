@@ -529,13 +529,21 @@ std::vector<NTIDRemovedIdentity> NTIDTemplateStore::removeUser(uint32_t uid) {
     return removed;
 }
 
-void NTIDTemplateStore::clearAll() {
+void NTIDTemplateStore::clearAll(std::vector<NTIDRemovedIdentity> *removedOut) {
+    if (removedOut)
+        removedOut->clear();
     bool changed = false;
     for (auto it = identitiesByUID_.begin(); it != identitiesByUID_.end();) {
         auto &vec = it->second;
         std::vector<NTIDStoredIdentity> kept;
         for (NTIDStoredIdentity &rec : vec) {
             if (matchesActiveDriver(rec)) {
+                if (removedOut) {
+                    NTIDRemovedIdentity item {};
+                    memcpy(item.uuid, rec.uuid, sizeof(item.uuid));
+                    item.templateBlob = rec.templateBlob;
+                    removedOut->push_back(std::move(item));
+                }
                 deleteTemplateFile(rec.uuid);
                 changed = true;
             } else {
