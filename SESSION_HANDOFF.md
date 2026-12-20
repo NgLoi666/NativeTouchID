@@ -8,52 +8,36 @@
 - Latest commit: `5b5bbed` — `Ignore empty Goodix MOC USB packets`
 - The code change is pushed; the working tree was clean after the push.
 
-## Device issue and code change
+## Device issue and code changes
 
 - Device: Goodix MOC USB `27c6:63cc`; Windows Hello works.
 - macOS had the kext and daemon running, and the USB device was detected, but `ntidctl` could not connect because `ntid.sock` is only created after successful sensor initialization.
-- Debug output showed `Goodix MOC packet is shorter than its header`, followed by `WritePipeTO failed (0xe0004051)`.
-- `readPacket()` in `NativeTouchID/daemon/sensors/goodixmoc/ntid_sensor_goodixmoc.cpp` now ignores zero-length bulk reads until it receives data or the original timeout expires. Goodix MOC may send such empty packets during its response flow.
-- The standalone Goodix MOC protocol test passed locally. The actual Mac hardware has not yet been retested with this change.
+- First failure: `Goodix MOC packet is shorter than its header` (zero-length bulk packets). `readPacket()` now skips zero-length reads until data arrives or the timeout expires.
+- Second failure: `Goodix MOC packet has an invalid length`. Bulk transfers are padded to the 64-byte endpoint size (the ACK is a 64-byte transfer whose header length field is 8; the version response is a 192-byte transfer whose header length is 133). `decodePacket()` now accepts transfers longer than the header-described packet.
+- Third failure: `WritePipeTO failed (0xe0004051)` is `kIOUSBTransactionTimeout`. Stale unread IN packets left by previous failed opens fill the device queue and block new writes. `NTIDUSBDevice::open()` now resets the USB device and reopens it before claiming the interface, matching libfprint's Goodix MOC initialization.
+- Fourth failure: `timed out waiting for Goodix MOC command response` after `UPDATE_CONFIG`. The device ACKs subcommand `0` but never sends a data response; `UPDATE_CONFIG` must use subcommand `1` (`kCmdWriteConfigToFlash`), as in libfprint.
+- Standalone harness using `NTIDGoodixMocSensor::open()` now succeeds repeatedly (`fw=01010280`, `GetVersion` + `UpdateConfig` + `GetFingerList`). Enrollment/match hardware validation is still pending.
 
-## Current macOS build blocker
+## Build status (updated)
 
-The user has Xcode 26.5 and is building from `/Users/ngloi/NativeTouchID`. The initial nested `cd NativeTouchID` caused an Xcode “no project” error; running from the repository root fixed that. The actual compile error is:
+Build prerequisites were initialized locally from the repository root:
 
-```text
-fatal error: 'milan/print.h' file not found
-```
+- `git submodule update --init --recursive` populated `Dependencies/goodix53x5-libfprint` at `32e17c4` (Milan headers verified).
+- `MacKernelSDK` was cloned and Lilu 1.7.2 prebuilt SDK was installed into `Lilu.kext` (both gitignored).
+- `xcodebuild -jobs 1 -scheme NativeTouchID -configuration Release build` succeeds.
+- `Tests/goodixmoc_proto_test.cpp` (including padded-transfer coverage) compiles and passes.
+- `build/Release/NativeTouchID-2.0.0-RELEASE.zip` contains the kext, the updated `ntidd`, `ntidctl`, the launchd plist, and installer files.
+- The current changes are uncommitted in the working tree.
 
-The repo pins `Dependencies/goodix53x5-libfprint` as a submodule. Initialize it from the repository root, then verify the missing header and rebuild:
+Reinstall with the new build (requires interactive `sudo`):
 
 ```sh
 cd /Users/ngloi/NativeTouchID
-git submodule update --init --recursive
-test -f Dependencies/goodix53x5-libfprint/drivers/goodix53x5/milan/print.h && echo "Milan headers OK"
-xcodebuild -jobs 1 -scheme NativeTouchID -configuration Release build
-```
-
-If the header is still missing, inspect the submodule update output and `git submodule status --recursive`.
-
-## Build and install
-
-This fix is in the userspace daemon, so `ntidd` must be rebuilt; no kext rebuild or xTool is required for the code change. The full Xcode scheme command above builds the project and generates Release outputs under `build/Release/`.
-
-To package the daemon with the installer files (matching `.github/workflows/main.yml`):
-
-```sh
-zip -qju build/Release/NativeTouchID-1.0.0-RELEASE.zip \
-  build/Release/ntidd/ntidd \
-  build/Release/ntidctl/ntidctl \
-  NativeTouchID/daemon/com.lzhoang2801.ntidd.plist \
-  Tools/install_daemon.sh Tools/decrypt_psk.bat
-```
-
-Extract the resulting ZIP into a folder, then install with debug logging:
-
-```sh
-sudo ./install_daemon.sh --debug
+mkdir -p /tmp/ntid-release && unzip -o build/Release/NativeTouchID-2.0.0-RELEASE.zip -d /tmp/ntid-release
+cd /tmp/ntid-release && sudo ./install_daemon.sh --debug
 sudo tail -100 /var/log/ntidd.log
 ```
 
-After installation, test `sudo ntidctl status`, `sudo ntidctl sensors`, and `sudo ntidctl list`. If initialization still fails, capture the new daemon log; hardware validation is still required.
+The previous install printed `Bootstrap failed: 5: Input/output error` from `launchctl bootstrap` because the old job was still unloading. `Tools/install_daemon.sh` now waits longer for `launchctl bootout` to finish and retries `launchctl bootstrap` instead of failing immediately.
+
+After installation, test `sudo ntidctl status`, `sudo ntidctl sensors`, and `sudo ntidctl list`. Then test enrollment/matching in System Settings -> Touch ID & Password.

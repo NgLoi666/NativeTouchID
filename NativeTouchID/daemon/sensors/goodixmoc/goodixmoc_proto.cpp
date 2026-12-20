@@ -91,7 +91,9 @@ bool decodePacket(const uint8_t *data, size_t length, Packet &packetOut, std::st
         return (setError(errorOut, "Goodix MOC packet exceeds the size limit"), false);
 
     const uint16_t bodyAndCrcLength = readLE16(data + 4);
-    if (bodyAndCrcLength < 4U || static_cast<size_t>(bodyAndCrcLength) + 8U != length)
+    // USB bulk transfers are padded to the endpoint max packet size, so the
+    // transfer may be longer than the packet described by the header.
+    if (bodyAndCrcLength < 4U || static_cast<size_t>(bodyAndCrcLength) + 8U > length)
         return (setError(errorOut, "Goodix MOC packet has an invalid length"), false);
     if (data[6] != crc8(data, 6U) || data[7] != static_cast<uint8_t>(~data[6]))
         return (setError(errorOut, "Goodix MOC header checksum mismatch"), false);

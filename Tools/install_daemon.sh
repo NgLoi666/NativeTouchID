@@ -23,9 +23,9 @@ usage() {
 
 stop_service() {
     ${SUDO} launchctl bootout "system/${LABEL}" 2>/dev/null || true
-    for _ in 1 2 3 4 5; do
+    for _ in $(seq 1 50); do
         if ! ${SUDO} launchctl print "system/${LABEL}" >/dev/null 2>&1; then
-            break
+            return 0
         fi
         sleep 0.2
     done
@@ -129,7 +129,22 @@ do_install() {
         fi
     fi
 
-    ${SUDO} launchctl bootstrap system "${PLIST_DST}"
+    local bootstrapped=0
+    for _ in 1 2 3 4 5; do
+        if ${SUDO} launchctl bootstrap system "${PLIST_DST}"; then
+            bootstrapped=1
+            break
+        fi
+        if ${SUDO} launchctl print "system/${LABEL}" >/dev/null 2>&1; then
+            bootstrapped=1
+            break
+        fi
+        sleep 1
+    done
+    if [ "${bootstrapped}" -ne 1 ]; then
+        echo "Error: failed to start ${LABEL} via launchctl." >&2
+        exit 1
+    fi
 
     if [ -n "${sensor_id}" ]; then
         local removed=""

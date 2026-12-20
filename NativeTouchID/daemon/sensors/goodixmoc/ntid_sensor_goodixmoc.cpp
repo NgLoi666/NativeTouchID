@@ -164,13 +164,20 @@ bool NTIDGoodixMocSensor::readPacket(goodixmoc::Packet &packetOut,
         const uint32_t readTimeoutMs = static_cast<uint32_t>(remainingMs > 0 ? remainingMs : 1);
         bool didTimeout = false;
         if (!usb_.bulkRead(buffer, sizeof(buffer), bytesRead, readTimeoutMs, &didTimeout, errorOut)) {
+            if (didTimeout)
+                logMsg("readPacket: timed out after %u ms", readTimeoutMs);
+            else
+                logMsg("readPacket: bulkRead failed: %s", errorOut ? errorOut->c_str() : "unknown error");
             if (timedOut)
                 *timedOut = didTimeout;
             return false;
         }
         // Goodix may emit zero-length bulk packets before the actual response.
-        if (bytesRead != 0)
+        if (bytesRead != 0) {
+            if (options_.verbose)
+                logMsg("readPacket: received %zu bytes", bytesRead);
             break;
+        }
     }
 
     if (!goodixmoc::decodePacket(buffer, bytesRead, packetOut, errorOut))
@@ -270,7 +277,7 @@ bool NTIDGoodixMocSensor::initializeSensor(std::string *errorOut) {
     if (!goodixmoc::buildSensorConfig(static_cast<uint8_t>(kEnrollSamples), config))
         return failWith(errorOut, "failed to prepare volatile Goodix MOC configuration");
     if (!sendCommand(goodixmoc::kCmdUpdateConfig,
-                     0,
+                     goodixmoc::kCmdWriteConfigToFlash,
                      config.data(),
                      config.size(),
                      kCommandTimeoutMs,

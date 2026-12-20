@@ -92,43 +92,71 @@ bool NTIDUSBDevice::open(uint16_t vendorID,
                          std::string *errorOut) {
     close();
 
-    CFRef<CFMutableDictionaryRef> matching(IOServiceMatching(kIOUSBDeviceClassName));
-    if (!matching) {
-        if (errorOut)
-            *errorOut = "IOServiceMatching(IOUSBDevice) failed";
-        return false;
-    }
-    if (!cfDictSetInt32(matching.get(), CFSTR(kUSBVendorID), vendorID) ||
-        !cfDictSetInt32(matching.get(), CFSTR(kUSBProductID), productID))
+    auto openDevice = [&](std::string *err) -> bool {
+        CFRef<CFMutableDictionaryRef> matching(IOServiceMatching(kIOUSBDeviceClassName));
+        if (!matching) {
+            if (err)
+                *err = "IOServiceMatching(IOUSBDevice) failed";
+            return false;
+        }
+        if (!cfDictSetInt32(matching.get(), CFSTR(kUSBVendorID), vendorID) ||
+            !cfDictSetInt32(matching.get(), CFSTR(kUSBProductID), productID))
+            return false;
+
+        io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, matching.release());
+        if (svc == IO_OBJECT_NULL) {
+            if (err)
+                *err = "USB device not found";
+            return false;
+        }
+
+        locationID_ = readRegistryUInt32(svc, CFSTR(kUSBDevicePropertyLocationID));
+
+        IOReturn plugKr = kIOReturnSuccess;
+        bool queried = queryUSBPlugIn(svc, kIOUSBDeviceUserClientTypeID, kIOUSBDeviceInterfaceID300, &dev_, &plugKr);
+        IOObjectRelease(svc);
+        if (!queried) {
+            if (plugKr != KERN_SUCCESS)
+                setError(err, "IOCreatePlugInInterfaceForService(device) failed (0x%x)", plugKr);
+            else if (err)
+                *err = "QueryInterface(IOUSBDeviceInterface300) failed";
+            return false;
+        }
+
+        IOReturn kr = (*dev_)->USBDeviceOpenSeize(dev_);
+        if (kr != kIOReturnSuccess)
+            kr = (*dev_)->USBDeviceOpen(dev_);
+        if (kr != kIOReturnSuccess) {
+            setError(err, "USBDeviceOpen failed (0x%x)", kr);
+            (*dev_)->Release(dev_);
+            dev_ = nullptr;
+            return false;
+        }
+        return true;
+    };
+
+    if (!openDevice(errorOut))
         return false;
 
-    io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, matching.release());
-    if (svc == IO_OBJECT_NULL) {
-        if (errorOut)
-            *errorOut = "USB device not found";
-        return false;
-    }
-
-    locationID_ = readRegistryUInt32(svc, CFSTR(kUSBDevicePropertyLocationID));
-
-    IOReturn plugKr = kIOReturnSuccess;
-    bool queried = queryUSBPlugIn(svc, kIOUSBDeviceUserClientTypeID, kIOUSBDeviceInterfaceID300, &dev_, &plugKr);
-    IOObjectRelease(svc);
-    if (!queried) {
-        if (plugKr != KERN_SUCCESS)
-            setError(errorOut, "IOCreatePlugInInterfaceForService(device) failed (0x%x)", plugKr);
-        else if (errorOut)
-            *errorOut = "QueryInterface(IOUSBDeviceInterface300) failed";
-        return false;
-    }
-
-    IOReturn kr = (*dev_)->USBDeviceOpenSeize(dev_);
-    if (kr != kIOReturnSuccess)
-        kr = (*dev_)->USBDeviceOpen(dev_);
-    if (kr != kIOReturnSuccess) {
-        setError(errorOut, "USBDeviceOpen failed (0x%x)", kr);
-        close();
-        return false;
+    // Reset the device to clear any stale responses or partially initialized
+    // state left behind by a previous process or OS driver.
+    if ((*dev_)->ResetDevice(dev_) == kIOReturnSuccess) {
+        (*dev_)->USBDeviceClose(dev_);
+        (*dev_)->Release(dev_);
+        dev_ = nullptr;
+        bool reopened = false;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            usleep(100000U);
+            if (openDevice(nullptr)) {
+                reopened = true;
+                break;
+            }
+        }
+        if (!reopened) {
+            if (errorOut)
+                *errorOut = "USB device did not reappear after reset";
+            return false;
+        }
     }
 
     if (!bindInterfacePipes(interfaceNumber, bulkOutAddr, bulkInAddr, 1, errorOut)) {

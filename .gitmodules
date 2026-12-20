@@ -1,4 +1,0 @@
-[submodule "Dependencies/goodix53x5-libfprint"]
-	path = Dependencies/goodix53x5-libfprint
-	url = https://github.com/seaweeduk/goodix53x5-libfprint.git
-	branch = main

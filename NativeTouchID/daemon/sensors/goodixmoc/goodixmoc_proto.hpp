@@ -39,6 +39,7 @@ constexpr uint8_t kCmdDeleteAll = 0x01U;
 constexpr uint8_t kCmdSetFingerUp = 0x02U;
 constexpr uint8_t kCmdShieldOff = 0x00U;
 constexpr uint8_t kCmdShieldOn = 0x01U;
+constexpr uint8_t kCmdWriteConfigToFlash = 0x01U;
 
 constexpr uint8_t kSuccess = 0x00U;
 constexpr uint8_t kErrorFingerIDNotFound = 0x9CU;

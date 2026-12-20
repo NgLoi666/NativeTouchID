@@ -17,6 +17,16 @@ int main() {
     assert(packet.payload.size() == sizeof(payload));
     assert(memcmp(packet.payload.data(), payload, sizeof(payload)) == 0);
 
+    // Bulk transfers are padded to the endpoint max packet size (64 bytes).
+    std::vector<uint8_t> padded = encoded;
+    padded.resize(64U, 0);
+    assert(goodixmoc::decodePacket(padded.data(), padded.size(), packet));
+    assert(packet.command == 0xA2U);
+    assert(packet.subcommand == 0);
+    assert(packet.payload.size() == sizeof(payload));
+    assert(memcmp(packet.payload.data(), payload, sizeof(payload)) == 0);
+    assert(!goodixmoc::decodePacket(padded.data(), encoded.size() - 1U, packet));
+
     encoded.back() ^= 0x80U;
     std::string error;
     assert(!goodixmoc::decodePacket(encoded.data(), encoded.size(), packet, &error));
