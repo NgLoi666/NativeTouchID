@@ -150,13 +150,29 @@ bool NTIDGoodixMocSensor::readPacket(goodixmoc::Packet &packetOut,
     if (timedOut)
         *timedOut = false;
     uint8_t buffer[16384];
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
     size_t bytesRead = 0;
-    bool didTimeout = false;
-    if (!usb_.bulkRead(buffer, sizeof(buffer), bytesRead, timeoutMs, &didTimeout, errorOut)) {
-        if (timedOut)
-            *timedOut = didTimeout;
-        return false;
+    for (;;) {
+        const auto remaining = deadline - std::chrono::steady_clock::now();
+        if (remaining <= std::chrono::steady_clock::duration::zero()) {
+            if (timedOut)
+                *timedOut = true;
+            return false;
+        }
+
+        const auto remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(remaining).count();
+        const uint32_t readTimeoutMs = static_cast<uint32_t>(remainingMs > 0 ? remainingMs : 1);
+        bool didTimeout = false;
+        if (!usb_.bulkRead(buffer, sizeof(buffer), bytesRead, readTimeoutMs, &didTimeout, errorOut)) {
+            if (timedOut)
+                *timedOut = didTimeout;
+            return false;
+        }
+        // Goodix may emit zero-length bulk packets before the actual response.
+        if (bytesRead != 0)
+            break;
     }
+
     if (!goodixmoc::decodePacket(buffer, bytesRead, packetOut, errorOut))
         return false;
     return true;
